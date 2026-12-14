@@ -1,5 +1,5 @@
 
-const ADMIN_API = "http://localhost:8080/api/admin";
+const ADMIN_API = "https://elan-boutique-booking.onrender.com/api/admin";
 
 const appointmentsBody = document.getElementById("appointments-body");
 const dashboardMessage = document.getElementById("dashboard-message");

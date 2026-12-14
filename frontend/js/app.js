@@ -1,7 +1,7 @@
 
-const API_URL = "http://localhost:8080/api/services";
-const BOOKING_API_URL = "http://localhost:8080/api/bookings";
-const AVAILABILITY_API_URL = "http://localhost:8080/api/availability";
+const API_URL = "https://elan-boutique-booking.onrender.com/api/services";
+const BOOKING_API_URL = "https://elan-boutique-booking.onrender.com/api/bookings";
+const AVAILABILITY_API_URL = "https://elan-boutique-booking.onrender.com/api/availability";
 
 // Match the IDs in your existing index.html.
 const serviceSelect = document.getElementById("service");
