@@ -7,15 +7,12 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
-	"fmt"
-
-	"github.com/jackc/pgx/v5"
 )
 
 const adminSessionDuration = 8 * time.Hour
@@ -37,17 +34,58 @@ type adminLoginRequest struct {
 }
 
 type adminBooking struct {
-	ID           int64  `json:"id"`
-	CustomerName string `json:"customer_name"`
+	ID            int64  `json:"id"`
+	CustomerName  string `json:"customer_name"`
 	CustomerEmail string `json:"customer_email"`
-	ServiceName  string `json:"service_name"`
-	BookingDate  string `json:"booking_date"`
-	StartTime    string `json:"start_time"`
-	Status       string `json:"status"`
+	ServiceName   string `json:"service_name"`
+	BookingDate   string `json:"booking_date"`
+	StartTime     string `json:"start_time"`
+	Status        string `json:"status"`
 }
 
 type adminStatusRequest struct {
 	Status string `json:"status"`
+}
+
+func adminCookieSecure() bool {
+	return strings.EqualFold(os.Getenv("COOKIE_SECURE"), "true")
+}
+
+func adminCookieSameSite() http.SameSite {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("COOKIE_SAME_SITE"))) {
+	case "none":
+		return http.SameSiteNoneMode
+	case "lax":
+		return http.SameSiteLaxMode
+	default:
+		return http.SameSiteStrictMode
+	}
+}
+
+func setAdminCookie(w http.ResponseWriter, token string, expires time.Time) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     "elan_admin_session",
+		Value:    token,
+		Path:     "/",
+		HttpOnly: true,
+		Secure:   adminCookieSecure(),
+		SameSite: adminCookieSameSite(),
+		Expires:  expires,
+		MaxAge:   int(time.Until(expires).Seconds()),
+	})
+}
+
+func clearAdminCookie(w http.ResponseWriter) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     "elan_admin_session",
+		Value:    "",
+		Path:     "/",
+		HttpOnly: true,
+		Secure:   adminCookieSecure(),
+		SameSite: adminCookieSameSite(),
+		MaxAge:   -1,
+		Expires:  time.Unix(0, 0),
+	})
 }
 
 func adminJSON(w http.ResponseWriter, status int, value any) {
@@ -112,18 +150,11 @@ func (a *API) adminLogin(w http.ResponseWriter, r *http.Request) {
 	adminSessions.items[token] = adminSession{ExpiresAt: expires}
 	adminSessions.Unlock()
 
-	http.SetCookie(w, &http.Cookie{
-		Name:     "elan_admin_session",
-		Value:    token,
-		Path:     "/",
-		HttpOnly: true,
-		Secure:   strings.EqualFold(os.Getenv("COOKIE_SECURE"), "true"),
-		SameSite: http.SameSiteStrictMode,
-		Expires:  expires,
-		MaxAge:   int(adminSessionDuration.Seconds()),
-	})
+	setAdminCookie(w, token, expires)
 
-	adminJSON(w, http.StatusOK, map[string]string{"message": "Login successful."})
+	adminJSON(w, http.StatusOK, map[string]string{
+		"message": "Login successful.",
+	})
 }
 
 func (a *API) adminLogout(w http.ResponseWriter, r *http.Request) {
@@ -138,18 +169,11 @@ func (a *API) adminLogout(w http.ResponseWriter, r *http.Request) {
 		adminSessions.Unlock()
 	}
 
-	http.SetCookie(w, &http.Cookie{
-		Name:     "elan_admin_session",
-		Value:    "",
-		Path:     "/",
-		HttpOnly: true,
-		Secure:   strings.EqualFold(os.Getenv("COOKIE_SECURE"), "true"),
-		SameSite: http.SameSiteStrictMode,
-		MaxAge:   -1,
-		Expires:  time.Unix(0, 0),
-	})
+	clearAdminCookie(w)
 
-	adminJSON(w, http.StatusOK, map[string]string{"message": "Logged out."})
+	adminJSON(w, http.StatusOK, map[string]string{
+		"message": "Logged out.",
+	})
 }
 
 func validAdminSession(r *http.Request) bool {
@@ -187,7 +211,9 @@ func (a *API) adminSessionCheck(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	adminJSON(w, http.StatusOK, map[string]string{"message": "Authenticated."})
+	adminJSON(w, http.StatusOK, map[string]string{
+		"message": "Authenticated.",
+	})
 }
 
 func (a *API) requireAdmin(next http.HandlerFunc) http.HandlerFunc {
@@ -230,6 +256,7 @@ func (a *API) adminBookings(w http.ResponseWriter, r *http.Request) {
 
 	for rows.Next() {
 		var b adminBooking
+
 		if err := rows.Scan(
 			&b.ID,
 			&b.CustomerName,
@@ -270,22 +297,19 @@ func (a *API) updateBookingStatus(w http.ResponseWriter, r *http.Request) {
 	}
 
 	status := strings.ToLower(strings.TrimSpace(input.Status))
+
 	switch status {
 	case "pending", "confirmed", "cancelled", "completed":
-		// Allowed by the existing database constraint.
 	default:
-		adminError(w, http.StatusBadRequest, "Status must be pending, confirmed, cancelled, or completed.")
+		adminError(w, http.StatusBadRequest,
+			"Status must be pending, confirmed, cancelled, or completed.")
 		return
 	}
 
 	idText := strings.TrimSpace(r.URL.Query().Get("id"))
-	if idText == "" {
-		adminError(w, http.StatusBadRequest, "Appointment ID is required.")
-		return
-	}
+	bookingID, err := strconv.ParseInt(idText, 10, 64)
 
-	var bookingID int64
-	if _, err := fmt.Sscan(idText, &bookingID); err != nil || bookingID <= 0 {
+	if err != nil || bookingID <= 0 {
 		adminError(w, http.StatusBadRequest, "Invalid appointment ID.")
 		return
 	}
@@ -293,9 +317,11 @@ func (a *API) updateBookingStatus(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
 	defer cancel()
 
-	tag, err := a.DB.Exec(ctx,
+	tag, err := a.DB.Exec(
+		ctx,
 		`UPDATE bookings SET status = $1 WHERE id = $2`,
-		status, bookingID,
+		status,
+		bookingID,
 	)
 	if err != nil {
 		adminError(w, http.StatusInternalServerError, "Could not update appointment status.")
@@ -312,6 +338,3 @@ func (a *API) updateBookingStatus(w http.ResponseWriter, r *http.Request) {
 		"status":  status,
 	})
 }
-
-var _ = errors.Is
-var _ = pgx.ErrNoRows
