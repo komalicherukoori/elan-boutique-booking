@@ -1,3 +1,4 @@
+
 package main
 
 import (
@@ -6,6 +7,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -559,10 +561,19 @@ func (api *API) createBooking(w http.ResponseWriter, r *http.Request) {
 
 func cors(next http.Handler) http.Handler {
 	allowedOrigins := map[string]bool{
-		"http://localhost:5500": true,
-		"http://127.0.0.1:5500": true,
-		"http://localhost:5501": true,
-		"http://127.0.0.1:5501": true,
+		"http://localhost:5500":  true,
+		"http://127.0.0.1:5500":   true,
+		"http://localhost:5501":  true,
+		"http://127.0.0.1:5501":  true,
+	}
+
+	// Add the deployed frontend URL through the FRONTEND_ORIGIN
+	// environment variable. Multiple origins can be comma-separated.
+	for _, origin := range strings.Split(os.Getenv("FRONTEND_ORIGIN"), ",") {
+		origin = strings.TrimSpace(origin)
+		if origin != "" {
+			allowedOrigins[origin] = true
+		}
 	}
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -591,9 +602,12 @@ func cors(next http.Handler) http.Handler {
 }
 
 func main() {
+	// Load .env locally when available.
+	// Render uses environment variables configured in its dashboard.
 	if err := godotenv.Load(); err != nil {
-    log.Println("No .env file found; using system environment variables")
-	  }
+		log.Println("No .env file found; using system environment variables")
+	}
+
 	db, err := connectDB()
 	if err != nil {
 		log.Fatal(err)
@@ -614,12 +628,21 @@ func main() {
 	mux.HandleFunc("/api/availability", api.getAvailability)
 	mux.HandleFunc("/api/bookings", api.createBooking)
 
+	// Render supplies PORT automatically. Use 8080 for local development.
+	port := os.Getenv("PORT")
+	if port == "" {
+		port = "8080"
+	}
+
 	server := &http.Server{
-		Addr:              ":8080",
+		Addr:              "0.0.0.0:" + port,
 		Handler:           cors(mux),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
-	log.Println("Boutique API running at http://localhost:8080")
-	log.Fatal(server.ListenAndServe())
+	log.Printf("Boutique API listening on port %s", port)
+
+	if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		log.Fatal(err)
+	}
 }
