@@ -1,0 +1,111 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin Login | Élan Boutique</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; display: grid; place-items: center;
+      padding: 24px; background: #f7f5f1; color: #292720;
+      font-family: Arial, sans-serif;
+    }
+    .panel {
+      width: 100%; max-width: 420px; padding: 38px;
+      background: #fff; border: 1px solid #e8e4dc; border-radius: 16px;
+    }
+    .brand { letter-spacing: 5px; font-size: 20px; font-weight: 700; }
+    .eyebrow { margin-top: 32px; color: #857c6e; letter-spacing: 2px; font-size: 11px; }
+    h1 { margin: 10px 0; font-family: Georgia, serif; font-size: 36px; font-weight: 400; }
+    p { color: #777166; line-height: 1.6; }
+    label { display: block; margin: 20px 0 8px; font-size: 13px; }
+    input {
+      width: 100%; padding: 13px; border: 1px solid #ddd8cf;
+      border-radius: 8px; font-size: 15px;
+    }
+    button {
+      width: 100%; margin-top: 24px; padding: 14px; border: 0;
+      border-radius: 8px; background: #292720; color: white;
+      font-size: 15px; cursor: pointer;
+    }
+    button:disabled { opacity: .6; cursor: wait; }
+    #message { min-height: 24px; font-size: 13px; }
+    a { color: #63594a; }
+  </style>
+</head>
+<body>
+  <main class="panel">
+    <div class="brand">ÉLAN.</div>
+    <div class="eyebrow">BOUTIQUE WORKSPACE</div>
+    <h1>Welcome back.</h1>
+    <p>Sign in to manage your appointments.</p>
+
+    <form id="login-form">
+      <label for="username">Admin username</label>
+      <input id="username" name="username" autocomplete="username" required>
+
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password"
+             autocomplete="current-password" required>
+
+      <button id="login-button" type="submit">Sign in</button>
+      <p id="message" role="status" aria-live="polite"></p>
+    </form>
+    <p><a href="index.html">Return to website</a></p>
+  </main>
+
+  <script>
+    const API = "http://localhost:8080/api/admin";
+    const form = document.getElementById("login-form");
+    const button = document.getElementById("login-button");
+    const message = document.getElementById("message");
+
+    async function checkSession() {
+      try {
+        const response = await fetch(`${API}/session`, {
+          credentials: "include"
+        });
+        if (response.ok) {
+          window.location.replace("admin.html");
+        }
+      } catch {
+        message.textContent = "Cannot connect to the API. Is the Go server running?";
+      }
+    }
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      button.disabled = true;
+      message.textContent = "Signing in…";
+
+      try {
+        const response = await fetch(`${API}/login`, {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            username: document.getElementById("username").value,
+            password: document.getElementById("password").value
+          })
+        });
+
+        const result = await response.json();
+        if (!response.ok) {
+          message.textContent = result.error || "Login failed.";
+          return;
+        }
+
+        window.location.replace("admin.html");
+      } catch {
+        message.textContent = "Cannot connect to the API. Check that it is running.";
+      } finally {
+        button.disabled = false;
+      }
+    });
+
+    checkSession();
+  </script>
+</body>
+</html>

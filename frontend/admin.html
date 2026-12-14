@@ -1,0 +1,233 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Élan Boutique appointment administration dashboard">
+  <title>Appointments | Élan Boutique Admin</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@400;500;600&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="css/admin.css">
+  <script src="js/admin.js" defer></script>
+
+  <style>
+    .appointment-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      min-width: 190px;
+    }
+
+    .appointment-status-select {
+      max-width: 145px;
+      min-width: 125px;
+      padding: 9px 10px;
+      border: 1px solid #d8d0c3;
+      border-radius: 8px;
+      background: #fffdf9;
+      color: #292722;
+      font: inherit;
+      font-size: 13px;
+    }
+
+    .appointment-save-button {
+      padding: 9px 12px;
+      border: 1px solid #292722;
+      border-radius: 8px;
+      background: #292722;
+      color: #fffdf9;
+      font: inherit;
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    .appointment-save-button:hover {
+      background: #514635;
+    }
+
+    .appointment-save-button:disabled,
+    .appointment-status-select:disabled {
+      cursor: not-allowed;
+      opacity: 0.6;
+    }
+
+    .appointment-actions .action-feedback {
+      flex-basis: 100%;
+      font-size: 12px;
+    }
+
+    .action-feedback.error {
+      color: #a52e2e;
+    }
+
+    .action-feedback.success {
+      color: #26734d;
+    }
+
+    .status-badge.pending {
+      background: #fff0ce;
+      color: #805b14;
+    }
+
+    .status-badge.completed {
+      background: #e5e9f8;
+      color: #34477f;
+    }
+
+    .status-badge.unknown {
+      background: #eeeae3;
+      color: #514b42;
+    }
+
+    @media (max-width: 700px) {
+      .appointment-actions {
+        min-width: 145px;
+      }
+
+      .appointment-status-select {
+        max-width: 150px;
+        width: 100%;
+      }
+    }
+  </style>
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="brand" href="index.html">ÉLAN<span>.</span></a>
+
+    <p class="sidebar-label">WORKSPACE</p>
+
+    <a class="nav-link active" href="admin.html">
+      <span aria-hidden="true">▦</span>
+      Appointments
+    </a>
+
+    <a class="nav-link" href="index.html">
+      <span aria-hidden="true">↗</span>
+      View website
+    </a>
+
+    <div class="sidebar-footer">
+      <span class="status-dot"></span>
+      <span>Local development</span>
+    </div>
+  </aside>
+
+  <main class="main-content">
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">ÉLAN BOUTIQUE / ADMIN</p>
+        <h1>Appointments</h1>
+        <p class="subtitle">A thoughtful overview of your boutique visits.</p>
+      </div>
+
+      <div class="header-actions">
+        <button id="refresh-button" class="button button-secondary" type="button">
+          ↻ Refresh
+        </button>
+
+        <button id="logout-button" class="button button-secondary" type="button">
+          Log out
+        </button>
+      </div>
+    </header>
+
+    <section class="summary-grid" aria-label="Appointment summary">
+      <article class="summary-card">
+        <p class="summary-label">Total appointments</p>
+        <p id="total-count" class="summary-value">—</p>
+        <p class="summary-note">All recorded bookings</p>
+      </article>
+
+      <article class="summary-card">
+        <p class="summary-label">Confirmed</p>
+        <p id="confirmed-count" class="summary-value">—</p>
+        <p class="summary-note">Confirmed appointments</p>
+      </article>
+
+      <article class="summary-card">
+        <p class="summary-label">Upcoming</p>
+        <p id="upcoming-count" class="summary-value">—</p>
+        <p class="summary-note">Today and future appointments</p>
+      </article>
+
+      <article class="summary-card">
+        <p class="summary-label">Cancelled</p>
+        <p id="cancelled-count" class="summary-value">—</p>
+        <p class="summary-note">Cancelled appointments</p>
+      </article>
+    </section>
+
+    <section class="appointments-panel">
+      <div class="panel-heading">
+        <div>
+          <p class="eyebrow">YOUR SCHEDULE</p>
+          <h2>Booking list</h2>
+        </div>
+
+        <label class="search-box">
+          <span class="visually-hidden">Search appointments</span>
+          <input
+            id="search-input"
+            type="search"
+            placeholder="Search customer or service..."
+          >
+        </label>
+      </div>
+
+      <div class="filters">
+        <label for="status-filter">Status</label>
+        <select id="status-filter">
+          <option value="all">All statuses</option>
+          <option value="pending">Pending</option>
+          <option value="confirmed">Confirmed</option>
+          <option value="completed">Completed</option>
+          <option value="cancelled">Cancelled</option>
+        </select>
+
+        <label for="date-filter">Date</label>
+        <input id="date-filter" type="date">
+
+        <button id="clear-filters" class="text-button" type="button">
+          Clear filters
+        </button>
+      </div>
+
+      <p id="dashboard-message" class="dashboard-message" role="status" aria-live="polite">
+        Connecting to the appointment API...
+      </p>
+
+      <div class="table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>Customer</th>
+              <th>Service</th>
+              <th>Date</th>
+              <th>Time</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="appointments-body">
+            <tr>
+              <td colspan="6" class="empty-state">Loading appointments...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p id="results-count" class="results-count"></p>
+    </section>
+
+    <footer class="page-footer">
+      Élan Boutique · Appointment management
+    </footer>
+  </main>
+</body>
+</html>
