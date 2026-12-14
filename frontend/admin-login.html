@@ -57,7 +57,7 @@
   </main>
 
   <script>
-    const API = "http://localhost:8080/api/admin";
+    const API = "https://elan-boutique-booking.onrender.com/api/admin";
     const form = document.getElementById("login-form");
     const button = document.getElementById("login-button");
     const message = document.getElementById("message");
@@ -71,7 +71,7 @@
           window.location.replace("admin.html");
         }
       } catch {
-        message.textContent = "Cannot connect to the API. Is the Go server running?";
+        message.textContent = "Cannot connect to the API. Check your connection.";
       }
     }
 
@@ -92,6 +92,7 @@
         });
 
         const result = await response.json();
+
         if (!response.ok) {
           message.textContent = result.error || "Login failed.";
           return;
